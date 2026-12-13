@@ -1,7 +1,10 @@
 import type { MemoryScopeContext } from "eve/memory";
-import { describe, expect, it } from "vitest";
+import { byPrincipal } from "eve/memory/scope";
+import { describe, expect, it, vi } from "vitest";
 
 import { byTenant, byTenantPrincipal, resolveScope, tenantScopes } from "../src/index.js";
+
+vi.mock("eve/memory/scope", { spy: true });
 
 function ctx(current: Record<string, unknown> | null): MemoryScopeContext {
 	return {
@@ -31,6 +34,15 @@ describe("scope resolvers", () => {
 		const ids = [user({ tenantId: "t1" }, { authenticator: "other" }), user({ tenantId: "t1" }, { issuer: "https://idp" })]
 			.map((c) => byTenantPrincipal(c)?.[1]);
 		expect(new Set([...ids, '["user","test",null,"user-1"]']).size).toBe(3);
+	});
+
+	it("registers only the personal slot as principal-scoped with Eve", () => {
+		const context = user({ tenantId: "t1" });
+		vi.mocked(byPrincipal).mockClear();
+		expect(byTenant(context)).toEqual(["t1"]);
+		expect(byPrincipal).not.toHaveBeenCalled();
+		expect(byTenantPrincipal(context)).toEqual(["t1", '["user","test",null,"user-1"]']);
+		expect(byPrincipal).toHaveBeenCalledExactlyOnceWith(context);
 	});
 
 	it("fail closed without an authenticated user and a single tenant", () => {

@@ -6,7 +6,7 @@ import {
 	type MemoryScope,
 	type MemoryTurnContext,
 } from "eve/memory";
-import { defineTool } from "eve/tools";
+import { defineTool, type ToolContext } from "eve/tools";
 import { always, type Approval } from "eve/tools/approval";
 import { z } from "zod";
 
@@ -113,6 +113,8 @@ export interface MnemonMemoryOptions {
 	 * the caller instead.
 	 */
 	forget?: boolean | { approval: Approval };
+	/** Stream proposal and forget statuses as turn-scoped `mnemon.memory` data events. Default false. */
+	streamToolOutcomes?: boolean;
 	onEvent?: (event: MnemonEveEvent) => void;
 }
 
@@ -151,6 +153,20 @@ export function mnemonMemory(options: MnemonMemoryOptions) {
 		try {
 			options.onEvent?.(event);
 		} catch {}
+	};
+	const emitToolOutcome = (
+		ctx: ToolContext,
+		event: Exclude<MnemonEveEvent, { type: "recall" }>,
+	) => {
+		emit(event);
+		if (!options.streamToolOutcomes) return;
+		const { type, slot, audience, status } = event;
+		try {
+			// A replay can publish a committed outcome again under the same projected item.
+			ctx.emitData("mnemon.memory", { type, slot, audience, status }, { id: ctx.callId });
+		} catch {
+			// Stream publication must not change the result of a memory operation.
+		}
 	};
 
 	return defineMemoryProvider({
@@ -238,7 +254,7 @@ export function mnemonMemory(options: MnemonMemoryOptions) {
 					async execute({ id }, toolCtx): Promise<{ forgotten: boolean }> {
 						const started = performance.now();
 						const report = (status: "forgotten" | "missing" | "error", replayed = false) => {
-							emit({
+							emitToolOutcome(toolCtx, {
 								type: "forget",
 								slot,
 								audience,
@@ -276,7 +292,7 @@ export function mnemonMemory(options: MnemonMemoryOptions) {
 						let gateMs: number | undefined;
 						let writeMs: number | undefined;
 						const report = (status: ProposalStatus | "error", value?: ProposalResult, replayed = false) => {
-							emit({
+							emitToolOutcome(toolCtx, {
 								type: "proposal",
 								slot,
 								audience,

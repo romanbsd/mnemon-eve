@@ -38,7 +38,7 @@
 	},
 	"peerDependencies": {
 		"@openai/agents": "^0.22.0",
-		"eve": "^1.0.0",
+		"eve": "^1.11.0",
 		"zod": "^4.0.0"
 	},
 	"peerDependenciesMeta": {
@@ -59,7 +59,7 @@
 	],
 	"devDependencies": {
 		"@openai/agents": "^0.22.0",
-		"eve": "^1.0.0",
+		"eve": "^1.11.0",
 		"zod": "^4.6.5"
 	},
 	"publishConfig": {

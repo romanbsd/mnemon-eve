@@ -5,6 +5,21 @@ All notable changes to `@romanbsd/mnemon-core`, `@romanbsd/mnemon-eve`, and
 
 ## Unreleased
 
+### Added
+
+- **eve:** opt in to turn-scoped `mnemon.memory` events with
+  `streamToolOutcomes` to display proposal and forget statuses in Eve clients.
+
+### Changed
+
+- **eve, openai:** the optional Eve peer now requires `^1.11.0`.
+
+### Fixed
+
+- **eve:** personal slots use Eve's principal resolver so Eve suspends new recall
+  and tool calls when another principal steers the turn. Existing user keys
+  remain valid.
+
 ## 0.3.8 — 2026-11-16
 
 ### Added

@@ -37,7 +37,7 @@
 		"@romanbsd/mnemon-core": "^0.3.8"
 	},
 	"peerDependencies": {
-		"eve": "^1.0.0",
+		"eve": "^1.11.0",
 		"zod": "^4.0.0"
 	},
 	"peerDependenciesMeta": {
@@ -58,8 +58,8 @@
 		"rls"
 	],
 	"devDependencies": {
-		"ai": "^7.0.142",
-		"eve": "^1.0.0",
+		"ai": "^7.0.172",
+		"eve": "^1.11.0",
 		"zod": "^4.6.5"
 	},
 	"publishConfig": {

@@ -1,4 +1,5 @@
 import type { MnemonClient } from "@romanbsd/mnemon-core";
+import type { ToolContext } from "eve/tools";
 import { describe, expect, it, vi } from "vitest";
 
 import { postgresAvailable, withMnemon } from "../../core/test/integration/helpers.js";
@@ -41,6 +42,7 @@ function slot(
 	evaluate: MemoryEvaluator = fakeEvaluate,
 	recallFilter?: RecallFilter,
 	enableForget?: boolean,
+	stream?: { enabled?: boolean; emitData: ToolContext["emitData"] },
 ) {
 	const provider = mnemonMemory({
 		client,
@@ -48,12 +50,18 @@ function slot(
 		gate: jevGate({ evaluate }),
 		recallFilter,
 		forget: enableForget,
+		streamToolOutcomes: stream?.enabled,
 		onEvent: (e) => events.push(e),
 	});
 	const memory = {
 		slot: audience,
 		scope: { key: `eve-key:${audience}:${value.join("/")}`, namespace: "app", value },
 	};
+	const toolContext = (callId: string) => ({
+		callId,
+		abortSignal: new AbortController().signal,
+		emitData: stream?.emitData,
+	});
 	const turn = (text: string, operationId: string = crypto.randomUUID()) =>
 		provider.recall["turn.started"]({
 			memory,
@@ -69,7 +77,7 @@ function slot(
 		const tool = tools.propose_memory as unknown as {
 			execute(input: { fact: string }, ctx: unknown): Promise<ProposalResult>;
 		};
-		return tool.execute({ fact }, { callId, abortSignal: new AbortController().signal });
+		return tool.execute({ fact }, toolContext(callId));
 	};
 	const tools = () =>
 		provider.tools({
@@ -81,7 +89,7 @@ function slot(
 			approval: unknown;
 			execute(input: { id: string }, ctx: unknown): Promise<{ forgotten: boolean }>;
 		};
-		return tool.execute({ id }, { callId, abortSignal: new AbortController().signal });
+		return tool.execute({ id }, toolContext(callId));
 	};
 	return { turn, propose, tools, forget };
 }
@@ -169,6 +177,53 @@ describe.skipIf(!available)("mnemonMemory", () => {
 			const replay = await org.turn("support hours", "op-1");
 			expect(replay).toEqual(before);
 			expect(events.filter((e) => e.replayed)).toHaveLength(2);
+		});
+	});
+
+	it("streams opt-in tool outcomes with stable ids and only status metadata", async () => {
+		await withMnemon({}, async (_m, { client }) => {
+			const emitData = vi.fn<ToolContext["emitData"]>();
+			const mine = slot(client, "personal", ["tenant-a", "user-1"], [], fakeEvaluate, undefined, true, {
+				enabled: true,
+				emitData,
+			});
+			const stored = { type: "proposal", slot: "personal", audience: "personal", status: "stored" };
+			const forgotten = { type: "forget", slot: "personal", audience: "personal", status: "forgotten" };
+			const fact = "I prefer summaries in a table";
+			const id = (await mine.propose(fact, "save-1")).id!;
+			await mine.propose(fact, "save-1");
+			await mine.propose("Short-lived state [ephemeral]", "save-2");
+			await mine.forget(id, "forget-1");
+			await mine.forget(id, "forget-1");
+			await mine.turn("summaries");
+
+			expect(emitData.mock.calls).toEqual([
+				["mnemon.memory", stored, { id: "save-1" }],
+				["mnemon.memory", stored, { id: "save-1" }],
+				["mnemon.memory", { ...stored, status: "rejected" }, { id: "save-2" }],
+				["mnemon.memory", forgotten, { id: "forget-1" }],
+				["mnemon.memory", forgotten, { id: "forget-1" }],
+			]);
+
+			emitData.mockClear();
+			const quiet = slot(client, "personal", ["tenant-a", "user-1"], [], fakeEvaluate, undefined, false, { emitData });
+			expect(await quiet.propose(fact)).toMatchObject({ status: "stored" });
+			expect(emitData).not.toHaveBeenCalled();
+		});
+	});
+
+	it("returns and replays a committed outcome if event emission throws", async () => {
+		await withMnemon({}, async (_m, { client }) => {
+			const emitData = vi.fn<ToolContext["emitData"]>(() => { throw new Error("stream down"); });
+			const org = slot(client, "organization", ["tenant-a"], [], fakeEvaluate, undefined, false, {
+				enabled: true,
+				emitData,
+			});
+			const fact = "Refunds must be approved by the support lead";
+			const result = await org.propose(fact, "save-1");
+			expect(result.status).toBe("stored");
+			expect(await org.propose(fact, "save-1")).toEqual(result);
+			expect(emitData).toHaveBeenCalledTimes(2);
 		});
 	});
 

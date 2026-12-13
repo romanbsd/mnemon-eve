@@ -1,4 +1,5 @@
 import type { MemoryScopeContext } from "eve/memory";
+import { byPrincipal } from "eve/memory/scope";
 
 export interface TenantScopeOptions {
 	/** Auth attribute that carries the tenant id. Default `"tenantId"`. */
@@ -24,7 +25,7 @@ export interface TenantScopes {
  */
 export function tenantScopes(options: TenantScopeOptions = {}): TenantScopes {
 	const attribute = options.tenantAttribute ?? "tenantId";
-	const identity = (context: MemoryScopeContext) => {
+	const resolveTenant = (context: MemoryScopeContext) => {
 		const principal = context.session.auth.current;
 		if (
 			principal?.principalType !== "user" ||
@@ -34,25 +35,19 @@ export function tenantScopes(options: TenantScopeOptions = {}): TenantScopes {
 		}
 		// Arrays mean multi-tenant membership; picking one would be a guess.
 		const tenantId = principal.attributes[attribute];
-		if (!isIdentifier(tenantId)) {
-			return null;
-		}
-		const userId = JSON.stringify([
-			principal.principalType,
-			principal.authenticator,
-			principal.issuer ?? null,
-			principal.principalId,
-		]);
-		return isIdentifier(userId) ? { tenantId, userId } : null;
+		return isIdentifier(tenantId) ? tenantId : null;
 	};
 	return {
 		byTenant(context) {
-			const id = identity(context);
-			return id ? [id.tenantId] : null;
+			const tenantId = resolveTenant(context);
+			return tenantId === null ? null : [tenantId];
 		},
 		byTenantPrincipal(context) {
-			const id = identity(context);
-			return id ? [id.tenantId, id.userId] : null;
+			const tenantId = resolveTenant(context);
+			if (tenantId === null) return null;
+			// Eve tracks this call to hold personal recall and tools while another user steers.
+			const userId = byPrincipal(context);
+			return isIdentifier(userId) ? [tenantId, userId] : null;
 		},
 	};
 }

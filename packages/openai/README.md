@@ -138,7 +138,7 @@ Re-exported from `@romanbsd/mnemon-eve/gates` (no `eve` install required):
 import { jevGate, jevRecallFilter } from "@romanbsd/mnemon-openai/jev";
 ```
 
-Requires installing `eve` and TypeSafe credentials (`TYPESAFE_API_KEY` or
+Requires installing `eve` `^1.11.0` and TypeSafe credentials (`TYPESAFE_API_KEY` or
 `TYPESAFE_AI_API_KEY`). Same APIs as `@romanbsd/mnemon-eve`.
 
 ## Forget + human-in-the-loop
