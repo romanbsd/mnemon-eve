@@ -5,6 +5,8 @@ All notable changes to `@romanbsd/mnemon-core`, `@romanbsd/mnemon-eve`, and
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-13
+
 ### Added
 
 - **eve:** opt in to turn-scoped `mnemon.memory` events with

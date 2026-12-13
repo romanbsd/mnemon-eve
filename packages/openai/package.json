@@ -1,6 +1,6 @@
 {
 	"name": "@romanbsd/mnemon-openai",
-	"version": "0.3.8",
+	"version": "0.4.0",
 	"description": "OpenAI Agents SDK helpers for Mnemon: propose/recall durable memory with organization and per-user scopes.",
 	"license": "Apache-2.0",
 	"repository": {
@@ -33,8 +33,8 @@
 		"prepack": "npm run build"
 	},
 	"dependencies": {
-		"@romanbsd/mnemon-core": "^0.3.8",
-		"@romanbsd/mnemon-eve": "^0.3.8"
+		"@romanbsd/mnemon-core": "^0.4.0",
+		"@romanbsd/mnemon-eve": "^0.4.0"
 	},
 	"peerDependencies": {
 		"@openai/agents": "^0.22.0",
