@@ -37,7 +37,7 @@
 		"@romanbsd/mnemon-eve": "^0.4.0"
 	},
 	"peerDependencies": {
-		"@openai/agents": "^0.22.0",
+		"@openai/agents": "^0.23.2",
 		"eve": "^1.11.0",
 		"zod": "^4.0.0"
 	},
@@ -58,9 +58,9 @@
 		"rls"
 	],
 	"devDependencies": {
-		"@openai/agents": "^0.22.0",
+		"@openai/agents": "^0.23.2",
 		"eve": "^1.11.0",
-		"zod": "^4.6.5"
+		"zod": "^4.6.7"
 	},
 	"publishConfig": {
 		"access": "public",
