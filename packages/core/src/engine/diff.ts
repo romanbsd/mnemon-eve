@@ -1,13 +1,8 @@
 import type { DiffMatch, DiffRelation, DiffSuggestion } from "../types.js";
-import {
-	DUPLICATE_MAX_LENGTH_RATIO,
-	DUPLICATE_TOKEN_SIMILARITY,
-} from "./constants.js";
-import { codePointLength } from "./normalize.js";
+import { codePointLength, normalizeContent } from "./normalize.js";
 import {
 	cosineSimilarity,
 	jaccardTokenSimilarity,
-	setsEqual,
 	symmetricTokenSimilarity,
 } from "./similarity.js";
 import { tokenize } from "./tokenize.js";
@@ -19,38 +14,20 @@ export interface DuplicateCandidate {
 	cosineSimilarity: number;
 }
 
-const NEGATION = new Set(["not", "no", "never"]);
-
-function negationMarks(text: string): string {
-	const marks: string[] = [];
-	for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
-		if (NEGATION.has(word)) {
-			marks.push(word);
-		}
-	}
-	return marks.sort().join(",");
+function wording(text: string): string {
+	return normalizeContent(text).replace(/[.,;!。，；！]+(?=\s|$)/gu, "");
 }
 
+/**
+ * Whether two texts say the same thing in the same words, apart from case,
+ * spacing, and sentence punctuation. Similar or reordered words are not enough:
+ * "Alice reports to Bob" and "Bob reports to Alice" are different facts.
+ */
 export function isSafeDuplicate(
 	newContent: string,
 	existingContent: string,
 ): boolean {
-	const newTokens = tokenize(newContent);
-	const existingTokens = tokenize(existingContent);
-	const tokenSim = symmetricTokenSimilarity(newTokens, existingTokens);
-	if (tokenSim <= DUPLICATE_TOKEN_SIMILARITY) {
-		return false;
-	}
-	if (
-		codePointLength(newContent) >
-		codePointLength(existingContent) * DUPLICATE_MAX_LENGTH_RATIO
-	) {
-		return false;
-	}
-	if (negationMarks(newContent) !== negationMarks(existingContent)) {
-		return false;
-	}
-	return setsEqual(newTokens, existingTokens);
+	return wording(newContent) === wording(existingContent);
 }
 
 export function scoreDuplicateCandidate(
@@ -87,6 +64,17 @@ export interface DiffResult {
 	matches: DiffMatch[];
 }
 
+/**
+ * Explicit English negation, read from the raw text because "not" and "no" are
+ * stopwords. Only tells a near-identical restatement from its negation.
+ */
+const NEGATION =
+	/(?<![\p{L}\p{N}\p{M}_])(?:not|no|never|cannot|without|none)(?![\p{L}\p{N}\p{M}_])|n['’]t(?![\p{L}\p{N}\p{M}_])/iu;
+
+function hasNegation(text: string): boolean {
+	return NEGATION.test(text);
+}
+
 /** Same phrase list as Go. Bare "not" is excluded so scientific text does not look like CONFLICT. */
 export const DIFF_NEGATION_PHRASES = [
 	"no longer",
@@ -118,6 +106,13 @@ function hasConflictPhrase(newText: string, existingText: string): boolean {
 	);
 }
 
+/** Whether two texts have the same words, apart from stopwords, in another order. */
+function isReordered(a: string, b: string): boolean {
+	const words = (text: string) => text.split(/\s+/u).flatMap((word) => [...tokenize(word)]);
+	const [first, second] = [words(a), words(b)];
+	return first.join(" ") !== second.join(" ") && first.sort().join(" ") === second.sort().join(" ");
+}
+
 export function classifySuggestion(
 	tokenSim: number,
 	similarity: number,
@@ -127,15 +122,23 @@ export function classifySuggestion(
 	if (similarity < 0.5) {
 		return "ADD";
 	}
-	const extension = isExtension(newText, existingText);
-	if (similarity >= 0.7 && hasConflictPhrase(newText, existingText)) {
+	const negated = hasNegation(newText) !== hasNegation(existingText);
+	// Regardless of length: in a short text, "not" alone looks like an extension.
+	if (tokenSim > 0.9 && negated) {
 		return "CONFLICT";
 	}
-	if (tokenSim > 0.9 && !extension) {
+	const extension = isExtension(newText, existingText);
+	const conflictPhrase = hasConflictPhrase(newText, existingText);
+	// A restatement is a duplicate whatever words it contains, unless it states
+	// a change in another order: "switched from A to B", "switched from B to A".
+	if (tokenSim > 0.9 && !extension && !(conflictPhrase && isReordered(newText, existingText))) {
 		return "DUPLICATE";
 	}
+	if (similarity >= 0.7 && conflictPhrase) {
+		return "CONFLICT";
+	}
 	if (similarity > 0.9 && !extension) {
-		return "DUPLICATE";
+		return negated ? "CONFLICT" : "DUPLICATE";
 	}
 	return "UPDATE";
 }

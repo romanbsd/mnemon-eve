@@ -37,8 +37,6 @@ export const VECTOR_ANCHOR_MIN_COSINE = 0.1;
 export const HNSW_MAX_DIMENSIONS = 2000;
 export const SEMANTIC_CANDIDATE_MIN_COSINE = 0.4;
 export const SEMANTIC_EDGE_MIN_COSINE = 0.8;
-export const DUPLICATE_TOKEN_SIMILARITY = 0.9;
-export const DUPLICATE_MAX_LENGTH_RATIO = 1.25;
 export const CAUSAL_MIN_OVERLAP = 0.15;
 export const TEMPORAL_WINDOW_HOURS = 24;
 export const MAX_TEMPORAL_PROXIMITY = 10;
@@ -412,6 +410,8 @@ export const WHY_TERMS = [
 	"motivation",
 	"rationale",
 	"为什么",
+	"為什麼",
+	"為甚麼",
 	"原因",
 	"理由",
 ];
@@ -426,10 +426,15 @@ export const WHEN_TERMS = [
 	"history",
 	"sequence",
 	"什么时候",
+	"什麼時候",
+	"甚麼時候",
 	"何时",
+	"何時",
 	"时间",
+	"時間",
 	"之前",
 	"之后",
+	"之後",
 ];
 export const ENTITY_TERMS = [
 	"what is",
@@ -438,10 +443,58 @@ export const ENTITY_TERMS = [
 	"describe",
 	"about",
 	"是什么",
+	"是什麼",
+	"是甚麼",
 	"谁是",
+	"誰是",
 	"关于",
+	"關於",
 	"介绍",
+	"介紹",
 ];
+
+/**
+ * Question forms in other languages, as regular expression sources where a
+ * space matches any whitespace. Question forms only, not translations of
+ * generic words such as "time" or "about".
+ */
+export const QUESTION_FORMS: Record<Exclude<RecallIntent, "GENERAL">, readonly string[]> = {
+	WHY: [
+		"क्यों|क्यूँ|किसलिए", // Hindi
+		"por qu(?:é|e\\u0301)", // Spanish
+		"لماذا", // Arabic
+		"pourquoi", // French
+		"কেন", // Bengali
+		"por qu(?:e|ê|e\\u0302)", // Portuguese
+		"mengapa|kenapa", // Indonesian
+		"почему|зачем", // Russian
+		"warum|wieso|weshalb", // German
+	],
+	WHEN: [
+		"कब",
+		"cu(?:á|a\\u0301)ndo",
+		"متى",
+		"quand",
+		"কখন|কবে",
+		"quando",
+		"kapan",
+		"когда",
+		"wann",
+	],
+	ENTITY: [
+		// Bare क्या also starts yes/no questions, so it needs a copula.
+		"(?:क्या|कौन) (?:है|हैं)",
+		"qu(?:é|e\\u0301) es|qui(?:é|e\\u0301)n es",
+		"(?:ما|من) (?:هو|هي)",
+		"qu['’]est(?:-| )ce que|qui est|c['’]est quoi",
+		// Mid-sentence কি can be a yes/no question, so only at the end.
+		"(?:কী|কি|কে)\\s*[?？]?$",
+		"(?:o que|quem) (?:é|e\\u0301)",
+		"(?:apa|siapa) itu",
+		"что такое|кто (?:такой|такая|такие)",
+		"(?:was|wer) (?:ist|sind)",
+	],
+};
 
 export const CAUSAL_PHRASES = [
 	"because",

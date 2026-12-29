@@ -58,15 +58,3 @@ export function cosineSimilarity(
 	const result = dot / (Math.sqrt(na) * Math.sqrt(nb));
 	return Number.isFinite(result) ? result : 0;
 }
-
-export function setsEqual(a: Set<string>, b: Set<string>): boolean {
-	if (a.size !== b.size) {
-		return false;
-	}
-	for (const t of a) {
-		if (!b.has(t)) {
-			return false;
-		}
-	}
-	return true;
-}

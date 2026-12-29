@@ -35,6 +35,20 @@ describe("tokenize", () => {
 		);
 	});
 
+	it("keeps combining marks and joiners inside words", () => {
+		expect(tokenize("बिल्ली")).toEqual(new Set(["बिल्ली"]));
+		expect(tokenize("বাংলা ভাষা")).toEqual(new Set(["বাংলা", "ভাষা"]));
+		expect(tokenize("cafe\u0301")).toEqual(new Set(["cafe\u0301"]));
+		expect(tokenize("র\u200d্যালি")).toEqual(new Set(["র\u200d্যালি"]));
+	});
+
+	it("adds no tokens for emoji selectors, keycaps, and joiners", () => {
+		expect(tokenize("ok \u2764\ufe0f \u26a0\ufe0f 1\ufe0f\u20e3")).toEqual(
+			new Set(["ok", "1"]),
+		);
+		expect(tokenize("\u{1f468}\u200d\u{1f469}")).toEqual(new Set());
+	});
+
 	it("returns empty for all-stopword input", () => {
 		expect(tokenize("the and or but")).toEqual(new Set());
 	});

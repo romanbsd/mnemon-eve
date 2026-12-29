@@ -22,6 +22,14 @@ const available = await postgresAvailable();
 describe.skipIf(!available)("postgres integration", () => {
 	const clock = new FakeClock(new Date("2024-06-01T00:00:00Z"));
 
+	it("stores facts that differ only in word order", async () => {
+		await withMnemon({ clock }, async (memory) => {
+			expect((await memory.remember({ content: "Alice reports to Bob" })).action).toBe("added");
+			expect((await memory.remember({ content: "Bob reports to Alice" })).action).toBe("added");
+			expect((await memory.remember({ content: "Alice reports to Bob." })).action).toBe("skipped");
+		});
+	});
+
 	it("isolates identical content, retrieval, graph traversal, logs, and mutations across three namespaces", async () => {
 		await withMnemon(
 			{ clock, namespace: "application-alpha" },
@@ -247,7 +255,7 @@ describe.skipIf(!available)("postgres integration", () => {
 			expect(base.action).toBe("added");
 			expect(ext.action).toBe("added");
 			expect(neg.action).toBe("added");
-			expect(neg.suggestion).toBe("DUPLICATE");
+			expect(neg.suggestion).toBe("CONFLICT");
 			expect(await mnemon.get(base.insight.id)).not.toBeNull();
 			const conflict = await mnemon.remember({
 				content: "No longer prefer TypeScript for services",
