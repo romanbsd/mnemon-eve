@@ -200,6 +200,11 @@ describe("Go Diff classifier (suggestion only)", () => {
 	it("never calls a copy of a conflict phrase a CONFLICT", () => {
 		const text = "The API no longer supports XML";
 		expect(classifySuggestion(1, 1, text, `${text}.`)).toBe("DUPLICATE");
+		const [stored, next] = [
+			"We no longer use Redis for the cache",
+			"We no longer use Redis for our cache",
+		];
+		expect(classifyDiff(next, [{ id: "1", content: stored }]).suggestion).toBe("DUPLICATE");
 	});
 
 	it("ignores conflict phrases when similarity is below 0.7", () => {

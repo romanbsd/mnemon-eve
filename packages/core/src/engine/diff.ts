@@ -106,6 +106,13 @@ function hasConflictPhrase(newText: string, existingText: string): boolean {
 	);
 }
 
+/** Whether two texts have the same words, apart from stopwords, in another order. */
+function isReordered(a: string, b: string): boolean {
+	const words = (text: string) => text.split(/\s+/u).flatMap((word) => [...tokenize(word)]);
+	const [first, second] = [words(a), words(b)];
+	return first.join(" ") !== second.join(" ") && first.sort().join(" ") === second.sort().join(" ");
+}
+
 export function classifySuggestion(
 	tokenSim: number,
 	similarity: number,
@@ -115,19 +122,22 @@ export function classifySuggestion(
 	if (similarity < 0.5) {
 		return "ADD";
 	}
-	// Before the phrase scan, so a text never conflicts with a copy of itself.
-	if (isSafeDuplicate(newText, existingText)) {
-		return "DUPLICATE";
-	}
 	const negated = hasNegation(newText) !== hasNegation(existingText);
 	// Regardless of length: in a short text, "not" alone looks like an extension.
 	if (tokenSim > 0.9 && negated) {
 		return "CONFLICT";
 	}
-	if (similarity >= 0.7 && hasConflictPhrase(newText, existingText)) {
+	const extension = isExtension(newText, existingText);
+	const conflictPhrase = hasConflictPhrase(newText, existingText);
+	// A restatement is a duplicate whatever words it contains, unless it states
+	// a change in another order: "switched from A to B", "switched from B to A".
+	if (tokenSim > 0.9 && !extension && !(conflictPhrase && isReordered(newText, existingText))) {
+		return "DUPLICATE";
+	}
+	if (similarity >= 0.7 && conflictPhrase) {
 		return "CONFLICT";
 	}
-	if (Math.max(tokenSim, similarity) > 0.9 && !isExtension(newText, existingText)) {
+	if (similarity > 0.9 && !extension) {
 		return negated ? "CONFLICT" : "DUPLICATE";
 	}
 	return "UPDATE";
