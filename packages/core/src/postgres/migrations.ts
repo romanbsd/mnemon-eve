@@ -21,6 +21,8 @@ const USER_MATCH = `user_id IS NOT DISTINCT FROM nullif(current_setting('mnemon.
 // unique_violation, duplicate_schema, duplicate_table, duplicate_object
 const DUPLICATE_OBJECT = new Set(["23505", "42P06", "42P07", "42710"]);
 
+const INSUFFICIENT_PRIVILEGE = "42501";
+
 export const RLS_TABLES = ["insights", "edges", "oplog", "operations"] as const;
 
 export async function runMigrations(
@@ -30,6 +32,7 @@ export async function runMigrations(
 	const s = quoteIdent(schema);
 	// Read-only fast path: an already-migrated schema needs no DDL, so the
 	// app role can run with DML grants only while an owner role migrates.
+	let installed: number | undefined;
 	try {
 		const exists = await pool.query<{ found: boolean }>(
 			"SELECT to_regclass($1) IS NOT NULL AS found",
@@ -39,12 +42,18 @@ export async function runMigrations(
 			const current = await pool.query<{ version: number | null }>(
 				`SELECT max(version) AS version FROM ${s}.schema_migrations`,
 			);
-			if (current.rows[0]?.version === MIGRATION_VERSION) {
+			installed = current.rows[0]?.version ?? undefined;
+			if (installed === MIGRATION_VERSION) {
 				return MIGRATION_VERSION;
 			}
 		}
 	} catch (error) {
 		throw wrapDatabaseError(error);
+	}
+	if (installed !== undefined && installed > MIGRATION_VERSION) {
+		throw new MnemonConfigurationError(
+			`Mnemon schema version ${installed} is incompatible with ${MIGRATION_VERSION}; update @romanbsd/mnemon-core`,
+		);
 	}
 	try {
 		await pool.query("CREATE EXTENSION IF NOT EXISTS vector");
@@ -80,7 +89,7 @@ export async function runMigrations(
 		}
 		if (currentVersion !== undefined) {
 			throw new MnemonConfigurationError(
-				`Mnemon schema version ${currentVersion} is incompatible with ${MIGRATION_VERSION}; recreate the pre-production schema`,
+				`Mnemon schema version ${currentVersion} is incompatible with ${MIGRATION_VERSION}; update @romanbsd/mnemon-core`,
 			);
 		}
 
@@ -256,6 +265,16 @@ export async function runMigrations(
 		// concurrent first install can still collide once; the retry sees it.
 		if (error instanceof MnemonDatabaseError && DUPLICATE_OBJECT.has(error.code ?? "")) {
 			return migrate();
+		}
+		if (
+			installed !== undefined &&
+			error instanceof MnemonDatabaseError &&
+			error.code === INSUFFICIENT_PRIVILEGE
+		) {
+			throw new MnemonConfigurationError(
+				`Mnemon schema "${schema}" is at version ${installed} and this release needs ${MIGRATION_VERSION}; run initialize() once as the role that owns its tables`,
+				{ cause: error },
+			);
 		}
 		throw error;
 	}

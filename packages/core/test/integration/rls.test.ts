@@ -15,6 +15,8 @@ import {
 	adminPool,
 	appPool,
 	postgresAvailable,
+	TEST_NAMESPACE,
+	TEST_TENANT,
 	uniqueSchema,
 	withMnemon,
 } from "./helpers.js";
@@ -220,7 +222,9 @@ describe.skipIf(!available)("row-level security", () => {
 			await admin.query(`CREATE TABLE ${s}.schema_migrations (version integer PRIMARY KEY)`);
 			await admin.query(`INSERT INTO ${s}.schema_migrations VALUES (99)`);
 			await expect(runMigrations(admin, schema)).rejects.toThrow(MnemonConfigurationError);
-			await expect(runMigrations(admin, schema)).rejects.toThrow(/version 99 is incompatible/);
+			await expect(runMigrations(admin, schema)).rejects.toThrow(
+				/version 99 is incompatible with 4; update @romanbsd\/mnemon-core/,
+			);
 		} finally {
 			await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => {});
 			await admin.end();
@@ -248,6 +252,41 @@ describe.skipIf(!available)("row-level security", () => {
 			expect(found.rows[0]).toEqual({ index: true, column: true });
 		} finally {
 			await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => {});
+			await admin.end();
+		}
+	});
+
+	it("upgrades automatically on first use when the app role owns the schema", async () => {
+		await withMnemon({ clock }, async (memory, { pool, admin, schema }) => {
+			await memory.remember({ content: "Ferry leaves at nine" });
+			await admin.query(`DELETE FROM ${quoteIdent(schema)}.schema_migrations WHERE version >= 4`);
+			const next = createMnemon({ pool, schema });
+			const found = await next
+				.scope({ tenantId: TEST_TENANT, namespace: TEST_NAMESPACE })
+				.search({ query: "ferry" });
+			expect(found.results).toHaveLength(1);
+			await next.close();
+			expect(await runMigrations(pool, schema)).toBe(4);
+		});
+	});
+
+	it("tells an app role that cannot migrate how to upgrade", async () => {
+		const admin = adminPool();
+		const app = appPool();
+		const schema = uniqueSchema();
+		const s = quoteIdent(schema);
+		try {
+			await runMigrations(admin, schema);
+			await admin.query(`GRANT USAGE ON SCHEMA ${s} TO ${APP_ROLE}`);
+			await admin.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${s} TO ${APP_ROLE}`);
+			expect(await runMigrations(app, schema)).toBe(4);
+			await admin.query(`DELETE FROM ${s}.schema_migrations WHERE version >= 4`);
+			const upgrade = runMigrations(app, schema);
+			await expect(upgrade).rejects.toThrow(MnemonConfigurationError);
+			await expect(upgrade).rejects.toThrow(/version 3.*needs 4.*initialize\(\) once as the role that owns/);
+		} finally {
+			await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => {});
+			await app.end();
 			await admin.end();
 		}
 	});

@@ -480,8 +480,11 @@ A schema created by 0.1.0 upgrades in place on the owner's next
 before the upgrade count as explicit links, so an `upsert` never removes them.
 
 Schema version 4 rebuilds the stored search tokens of non-ASCII memories, for
-every tenant. It locks the `insights` table until it finishes. Clients older
-than this version cannot initialize against an upgraded schema.
+every tenant. It locks the `insights` table until it finishes. In the simple
+setup this happens automatically on first use. In the recommended setup, run the
+deploy step above first; until then the app role gets a
+`MnemonConfigurationError`. Older clients cannot initialize against an upgraded
+schema, so update them together.
 
 ## Embeddings
 

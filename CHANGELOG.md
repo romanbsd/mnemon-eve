@@ -7,11 +7,25 @@ All notable changes to `@romanbsd/mnemon-core`, `@romanbsd/mnemon-eve`, and
 
 Ports the applicable fixes from upstream mnemon up to v1.0.1.
 
+### Upgrading
+
+This release moves the database to schema version 4.
+
+- **The app role owns the tables:** nothing to do. The first call upgrades the
+  schema automatically.
+- **A separate owner role migrates:** run `initialize()` as the owner before
+  deploying the new version. Until then, the app fails to start with an error
+  that says so.
+- The upgrade locks `insights` while it rebuilds the search tokens of non-ASCII
+  memories. ASCII-only memories are left as they are.
+- Update every client together. Version 0.4.0 and older cannot start against an
+  upgraded schema, and there is no automatic downgrade.
+
 ### Changed
 
-- **core:** schema version 4 rebuilds the search tokens of non-ASCII memories.
-  The owner role must run `initialize()` once; it locks `insights` meanwhile.
-  Older clients cannot initialize against the upgraded schema.
+- **core:** an app role that lacks the rights to upgrade the schema gets a
+  `MnemonConfigurationError` that says what to run, not "database operation
+  failed". A schema newer than the client asks for a package update.
 - **core:** `deduplicate` only skips a memory with the same wording, ignoring
   case, spacing, and sentence punctuation. Facts that use the same words
   differently ("Alice reports to Bob" and "Bob reports to Alice") used to be
