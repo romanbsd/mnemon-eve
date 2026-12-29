@@ -52,26 +52,27 @@ const QUOTED = new RegExp(
 const ARABIC_MARKS = /\u0640|[\u064b-\u0652]|\u0670/gu;
 
 /** Intents asked for by question forms outside English and Chinese. */
-function questionIntents(query: string): RecallIntent[] {
-	const text = query.replace(QUOTED, " ").trim().replace(ARABIC_MARKS, "");
+function questionIntents(unquoted: string): RecallIntent[] {
+	const text = unquoted.replace(ARABIC_MARKS, "");
 	return QUESTIONS.filter((q) => q.pattern.test(text)).map((q) => q.intent);
 }
 
 /** Picks an intent from fixed lexical cues; it does not understand language. */
 export function detectIntent(query: string): RecallIntent {
+	const unquoted = query.replace(QUOTED, " ").trim();
+	const [asked, ...others] = questionIntents(unquoted);
+	if (asked) {
+		// Contradicting cues are not a reliable signal in either direction.
+		const text = unquoted.toLowerCase();
+		const disputed = Object.entries({ WHY, WHEN, ENTITY }).some(
+			([intent, terms]) => intent !== asked && countTerms(text, terms) > 0,
+		);
+		return others.length > 0 || disputed ? "GENERAL" : asked;
+	}
 	const q = query.toLowerCase();
 	const why = countTerms(q, WHY);
 	const when = countTerms(q, WHEN);
 	const entity = countTerms(q, ENTITY);
-	const [asked, ...others] = questionIntents(query);
-	if (asked) {
-		// Contradicting cues are not a reliable signal in either direction.
-		const counts = { WHY: why, WHEN: when, ENTITY: entity, GENERAL: 0 };
-		const disputed = Object.entries(counts).some(
-			([intent, count]) => count > 0 && intent !== asked,
-		);
-		return others.length > 0 || disputed ? "GENERAL" : asked;
-	}
 	if (why > when && why > entity && why > 0) {
 		return "WHY";
 	}

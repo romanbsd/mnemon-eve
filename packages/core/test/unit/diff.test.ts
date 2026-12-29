@@ -177,6 +177,16 @@ describe("Go Diff classifier (suggestion only)", () => {
 		expect(classifySuggestion(1, 1, stored, stored)).toBe("DUPLICATE");
 	});
 
+	it("reports short and reversed corrections as CONFLICT", () => {
+		for (const [stored, next] of [
+			// "not" alone exceeds the length allowance for an extension.
+			["SSH is allowed", "SSH is not allowed"],
+			["We switched from Redis to PostgreSQL", "We switched from PostgreSQL to Redis"],
+		] as const) {
+			expect(classifyDiff(next, [{ id: "1", content: stored }]).suggestion, next).toBe("CONFLICT");
+		}
+	});
+
 	it("does not read negation into other words", () => {
 		const stored = "Production deployment is allowed";
 		for (const text of [

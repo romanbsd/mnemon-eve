@@ -111,6 +111,11 @@ describe("multilingual questions (cases from upstream)", () => {
 		}
 	});
 
+	it("ignores quoted English cues in other languages", () => {
+		expect(detectIntent('Qu’est-ce que le champ "when" ?')).toBe("ENTITY");
+		expect(detectIntent("Warum heißt das Feld `date`?")).toBe("WHY");
+	});
+
 	it("falls back to GENERAL when cues disagree", () => {
 		expect(detectIntent("Warum und wann PostgreSQL?")).toBe("GENERAL");
 		expect(detectIntent("Pourquoi PostgreSQL, before the release?")).toBe("GENERAL");

@@ -115,17 +115,20 @@ export function classifySuggestion(
 	if (similarity < 0.5) {
 		return "ADD";
 	}
-	const extension = isExtension(newText, existingText);
-	const restatement = hasNegation(newText) === hasNegation(existingText) ? "DUPLICATE" : "CONFLICT";
 	// Before the phrase scan, so a text never conflicts with a copy of itself.
-	if (tokenSim > 0.9 && !extension) {
-		return restatement;
+	if (isSafeDuplicate(newText, existingText)) {
+		return "DUPLICATE";
+	}
+	const negated = hasNegation(newText) !== hasNegation(existingText);
+	// Regardless of length: in a short text, "not" alone looks like an extension.
+	if (tokenSim > 0.9 && negated) {
+		return "CONFLICT";
 	}
 	if (similarity >= 0.7 && hasConflictPhrase(newText, existingText)) {
 		return "CONFLICT";
 	}
-	if (similarity > 0.9 && !extension) {
-		return restatement;
+	if (Math.max(tokenSim, similarity) > 0.9 && !isExtension(newText, existingText)) {
+		return negated ? "CONFLICT" : "DUPLICATE";
 	}
 	return "UPDATE";
 }
