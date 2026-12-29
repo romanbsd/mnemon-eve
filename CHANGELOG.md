@@ -5,6 +5,33 @@ All notable changes to `@romanbsd/mnemon-core`, `@romanbsd/mnemon-eve`, and
 
 ## Unreleased
 
+Ports the applicable fixes from upstream mnemon up to v1.0.1.
+
+### Changed
+
+- **core:** schema version 4 rebuilds the search tokens of non-ASCII memories.
+  The owner role must run `initialize()` once; it locks `insights` meanwhile.
+  Older clients cannot initialize against the upgraded schema.
+- **core:** `deduplicate` only skips a memory with the same wording, ignoring
+  case, spacing, and sentence punctuation. Facts that use the same words
+  differently ("Alice reports to Bob" and "Bob reports to Alice") used to be
+  skipped and lost — after upstream `cfc20ced`.
+
+### Added
+
+- **core:** recall detects `WHY`, `WHEN`, and `ENTITY` questions in Hindi,
+  Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Russian, German, and
+  traditional Chinese — ported from upstream (`ea3a325b`).
+
+### Fixed
+
+- **core:** words keep their combining marks and zero-width joiners, so Hindi,
+  Bengali, and similar text no longer matches unrelated memories — ported from
+  upstream (`fe842a1f`, `927e187d`).
+- **core:** a negated restatement is suggested as `CONFLICT` instead of
+  `DUPLICATE`, and a repeated "no longer …" is no longer a `CONFLICT` with
+  itself — ported from upstream (`4c31eb89`, `0c4ec533`).
+
 ## 0.4.0 — 2026-12-13
 
 ### Added

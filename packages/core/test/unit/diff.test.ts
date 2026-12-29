@@ -42,6 +42,24 @@ describe("safe duplicate classification", () => {
 		).toBe(false);
 	});
 
+	it("keeps facts that use the same words differently", () => {
+		for (const [a, b] of [
+			["Alice reports to Bob", "Bob reports to Alice"],
+			["Copy data from staging to production", "Copy data from production to staging"],
+			["Retry when latency > 5", "Retry when latency < 5"],
+			["The service is in C++", "The service is in C"],
+			["Backups are encrypted", "Backups were encrypted"],
+		] as const) {
+			expect(isSafeDuplicate(a, b), `${a} / ${b}`).toBe(false);
+		}
+	});
+
+	it("ignores case, spacing, and sentence punctuation", () => {
+		expect(
+			isSafeDuplicate("  prefer TypeScript,  for services.", "Prefer TypeScript for services"),
+		).toBe(true);
+	});
+
 	it("picks the first safe candidate", () => {
 		const hit = classifySafeDuplicate("alpha beta gamma", [
 			{
@@ -143,6 +161,35 @@ describe("Go Diff classifier (suggestion only)", () => {
 				"species recorded at Kinabalu",
 			),
 		).not.toBe("CONFLICT");
+	});
+
+	it("treats a negated restatement as CONFLICT, not DUPLICATE", () => {
+		const stored = "Production deployment is allowed";
+		for (const negated of [
+			"Production deployment is not allowed",
+			"Production deployment isn't allowed",
+			"Production deployment isn’t allowed",
+		]) {
+			// By tokens, and by embedding alone.
+			expect(classifySuggestion(1, 1, negated, stored)).toBe("CONFLICT");
+			expect(classifySuggestion(0.4, 0.95, negated, stored)).toBe("CONFLICT");
+		}
+		expect(classifySuggestion(1, 1, stored, stored)).toBe("DUPLICATE");
+	});
+
+	it("does not read negation into other words", () => {
+		const stored = "Production deployment is allowed";
+		for (const text of [
+			"Production deployment is allowed Noté",
+			"Production deployment is nonetheless allowed",
+		]) {
+			expect(classifySuggestion(0.95, 0.95, text, stored.padEnd(40, "."))).toBe("DUPLICATE");
+		}
+	});
+
+	it("never calls a copy of a conflict phrase a CONFLICT", () => {
+		const text = "The API no longer supports XML";
+		expect(classifySuggestion(1, 1, text, `${text}.`)).toBe("DUPLICATE");
 	});
 
 	it("ignores conflict phrases when similarity is below 0.7", () => {

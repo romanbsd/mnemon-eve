@@ -190,7 +190,7 @@ const result = await memory.remember({
   entities: ["Acme"], // ≤ 50; merged with automatic extraction
   source: "crm-sync", // ≤ 200 chars; filterable in recall/search/list
   createdAt: "2024-06-01T00:00:00Z", // optional backdating; links to same-source neighbours by this time
-  deduplicate: true,  // skip if an equivalent memory exists
+  deduplicate: true,  // skip if a memory with the same wording exists
 });
 
 result.action;      // "added" | "skipped"
@@ -201,8 +201,11 @@ result.edgeCounts;  // { temporal, semantic, causal, entity }
 ```
 
 Exact duplicates (same normalized content) are always skipped. With
-`deduplicate: true`, near-duplicates are skipped too. `CONFLICT` and `UPDATE`
-suggestions are informational; nothing is replaced automatically. Both the
+`deduplicate: true`, a memory that repeats an existing one word for word is
+skipped too, even if sentence punctuation differs. Similar memories are kept:
+`DUPLICATE`, `CONFLICT`, and `UPDATE` suggestions are informational, and nothing
+is replaced automatically. A negated restatement ("X is not allowed" after "X is
+allowed") is reported as `CONFLICT`. Both the
 suggestion and causal edges come from heuristics unless you configure
 [judges](#judges).
 
@@ -251,6 +254,10 @@ await memory.forget(id);                                     // { forgotten, id 
 await memory.log({ limit: 20, operation: "remember" });
 await memory.status(); // { namespace, insights, embeddings, edges, embeddingModel, ... }
 ```
+
+Without `intent`, recall looks for question forms in English, Chinese, Hindi,
+Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Russian, and German,
+and uses `GENERAL` when it finds none or they disagree.
 
 `source` narrows where recall starts; `category` filters what it returns, so a
 match can still lead to related memories of that category through the graph.
@@ -335,7 +342,7 @@ const draft = {
   ],
   edges: [{ source_index: 0, target_index: 1, edge_type: "causal", weight: 0.9, reason: "owner sets schedule" }],
 };
-const { insights, edges } = await importDraft(memory, draft); // { deduplicate: false } to skip near-duplicate checks
+const { insights, edges } = await importDraft(memory, draft); // { deduplicate: false } to skip only exact duplicates
 insights; // [{ index, id, action: "added" | "skipped" }]; skipped ids are the existing memory
 ```
 
@@ -472,18 +479,22 @@ A schema created by 0.1.0 upgrades in place on the owner's next
 `initialize()`: it adds the `edges.derived` column and an index. Edges from
 before the upgrade count as explicit links, so an `upsert` never removes them.
 
+Schema version 4 rebuilds the stored search tokens of non-ASCII memories, for
+every tenant. It locks the `insights` table until it finishes. Clients older
+than this version cannot initialize against an upgraded schema.
+
 ## Embeddings
 
 Embeddings are optional. Without them, recall uses keyword, full-text,
 entity, and graph signals. With them, recall adds vector similarity, and
-`remember` adds semantic edges and near-duplicate detection.
+`remember` adds semantic edges and compares new memories by meaning in `diff`.
 
 The first client that uses a provider records its model and dimensions in the
 schema. A later client with a different model or dimensions fails
 `initialize()`. To change the model, use a new `schema`.
 
 Adding a provider to an existing store only embeds new memories. Older ones
-are invisible to vector recall and near-duplicate checks until you backfill
+are invisible to vector recall and similarity suggestions until you backfill
 them, per namespace:
 
 ```ts

@@ -1,10 +1,11 @@
 import type { Pool, PoolClient } from "pg";
 
 import { quoteIdent } from "../config.js";
+import { sortedSearchTokens } from "../engine/tokenize.js";
 import { MnemonConfigurationError, MnemonDatabaseError } from "../errors.js";
 import { withTransaction, wrapDatabaseError } from "./transaction.js";
 
-export const MIGRATION_VERSION = 3;
+export const MIGRATION_VERSION = 4;
 
 // Rows inherit authorization from the transaction-local settings written by
 // Mnemon.withAuthorization(); inserts without that context fail.
@@ -71,9 +72,10 @@ export async function runMigrations(
 		if (currentVersion === MIGRATION_VERSION) {
 			return MIGRATION_VERSION;
 		}
-		if (currentVersion === 1 || currentVersion === 2) {
-			if (currentVersion === 1) await upgradeToV2(client, s);
-			await upgradeToV3(client, s);
+		if (currentVersion === 1 || currentVersion === 2 || currentVersion === 3) {
+			if (currentVersion < 2) await upgradeToV2(client, s);
+			if (currentVersion < 3) await upgradeToV3(client, s);
+			await upgradeToV4(client, s);
 			return MIGRATION_VERSION;
 		}
 		if (currentVersion !== undefined) {
@@ -239,6 +241,7 @@ export async function runMigrations(
 		await client.query(`INSERT INTO ${s}.schema_migrations (version) VALUES (1)`);
 		await upgradeToV2(client, s);
 		await upgradeToV3(client, s);
+		await upgradeToV4(client, s);
 		return MIGRATION_VERSION;
 	}).catch((error: unknown) => {
 		if (error instanceof MnemonConfigurationError) {
@@ -290,6 +293,54 @@ async function upgradeToV3(client: PoolClient, s: string): Promise<void> {
     `);
 	await client.query(
 		`INSERT INTO ${s}.schema_migrations (version) VALUES (3)`,
+	);
+}
+
+/**
+ * v4: words keep their combining marks, so search tokens stored for scripts
+ * such as Devanagari are rebuilt to match what queries now look for.
+ */
+async function upgradeToV4(client: PoolClient, s: string): Promise<void> {
+	// Forced row security hides every tenant's rows from the owner. Lifting it
+	// locks the table, and nobody else sees the change before it is restored.
+	await client.query(`ALTER TABLE ${s}.insights NO FORCE ROW LEVEL SECURITY`);
+	interface Row {
+		tenant_id: string;
+		namespace: string;
+		id: string;
+		content: string;
+		tags: string[];
+		entities: string[];
+		search_tokens: string[];
+	}
+	let last: Row | undefined;
+	do {
+		// ASCII-only rows have no marks, so their tokens cannot change.
+		const page: { rows: Row[] } = await client.query<Row>(
+			`SELECT tenant_id, namespace, id, content, tags, entities, search_tokens
+			 FROM ${s}.insights
+			 WHERE ($1::text IS NULL OR (tenant_id, namespace, id) > ($1, $2, $3::uuid))
+			   AND octet_length(content || tags::text || entities::text)
+			       <> char_length(content || tags::text || entities::text)
+			 ORDER BY tenant_id, namespace, id
+			 LIMIT 1000`,
+			[last?.tenant_id ?? null, last?.namespace ?? null, last?.id ?? null],
+		);
+		for (const row of page.rows) {
+			const tokens = sortedSearchTokens(row.content, row.tags, row.entities);
+			if (JSON.stringify(tokens) !== JSON.stringify(row.search_tokens)) {
+				await client.query(
+					`UPDATE ${s}.insights SET search_tokens = $4
+					 WHERE tenant_id = $1 AND namespace = $2 AND id = $3`,
+					[row.tenant_id, row.namespace, row.id, tokens],
+				);
+			}
+		}
+		last = page.rows.at(-1);
+	} while (last);
+	await client.query(`ALTER TABLE ${s}.insights FORCE ROW LEVEL SECURITY`);
+	await client.query(
+		`INSERT INTO ${s}.schema_migrations (version) VALUES (4)`,
 	);
 }
 

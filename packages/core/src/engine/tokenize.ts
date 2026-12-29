@@ -3,6 +3,11 @@ import { STOPWORDS } from "./constants.js";
 const HAN = /\p{Script=Han}/u;
 const LETTER_OR_DIGIT = /\p{L}|\p{N}/u;
 
+// Vowel signs and other combining marks, and the zero-width joiner of Indic
+// conjuncts, belong to the word before them. Variation selectors only pick how
+// an emoji is drawn, so they stay separators.
+const CONTINUES_WORD = /(?!\p{Variation_Selector})[\p{M}\u200d]/u;
+
 function isHan(ch: string): boolean {
 	return HAN.test(ch);
 }
@@ -45,7 +50,7 @@ export function tokenize(text: string): Set<string> {
 		if (cjk.length > 0) {
 			flushCjk(cjk, tokens);
 		}
-		if (isLetterOrDigit(ch)) {
+		if (isLetterOrDigit(ch) || (word.length > 0 && CONTINUES_WORD.test(ch))) {
 			word += ch;
 		} else {
 			pushWord();

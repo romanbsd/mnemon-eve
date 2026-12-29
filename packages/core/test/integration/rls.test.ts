@@ -238,7 +238,7 @@ describe.skipIf(!available)("row-level security", () => {
 			await admin.query(`DROP INDEX ${s}.insights_entities_lower_gin_idx`);
 			await admin.query(`DELETE FROM ${s}.schema_migrations WHERE version >= 2`);
 
-			expect(await runMigrations(admin, schema)).toBe(3);
+			expect(await runMigrations(admin, schema)).toBe(4);
 			const found = await admin.query(
 				`SELECT to_regclass($1) IS NOT NULL AS index,
 				        EXISTS (SELECT 1 FROM information_schema.columns
@@ -250,6 +250,34 @@ describe.skipIf(!available)("row-level security", () => {
 			await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => {});
 			await admin.end();
 		}
+	});
+
+	it("rebuilds stored search tokens for every tenant when a non-superuser owner upgrades to v4", async () => {
+		await withMnemon({ clock }, async (memory, { pool, admin, schema, scope }) => {
+			const s = quoteIdent(schema);
+			const other = scope({ tenantId: "tenant-other", userId: "user-1" });
+			for (const m of [memory, other]) {
+				await m.remember({ content: "बिल्ली सो रही है", tags: ["cafe\u0301"] });
+				await m.remember({ content: "Plain English fact" });
+			}
+			const tokens = () =>
+				admin.query<{ content: string; search_tokens: string[]; updated_at: Date }>(
+					`SELECT content, search_tokens, updated_at FROM ${s}.insights ORDER BY tenant_id, content`,
+				);
+			const wanted = (await tokens()).rows;
+			await admin.query(
+				`UPDATE ${s}.insights SET search_tokens = '{ब,ल,cafe}' WHERE content LIKE 'ब%'`,
+			);
+			await admin.query(`DELETE FROM ${s}.schema_migrations WHERE version >= 4`);
+
+			expect(await runMigrations(pool, schema)).toBe(4);
+			expect((await tokens()).rows).toEqual(wanted);
+			const forced = await admin.query(
+				"SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = to_regclass($1)",
+				[`${s}.insights`],
+			);
+			expect(forced.rows[0]).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+		});
 	});
 
 	it("creates the HNSW index for the provider's dimensions", async () => {
@@ -282,11 +310,11 @@ describe.skipIf(!available)("row-level security", () => {
 		const s = quoteIdent(schema);
 		const race = () => Promise.all([1, 2, 3].map(() => runMigrations(admin, schema)));
 		try {
-			expect(await race()).toEqual([3, 3, 3]);
+			expect(await race()).toEqual([4, 4, 4]);
 			await admin.query(`ALTER TABLE ${s}.edges DROP COLUMN derived`);
 			await admin.query(`DROP INDEX ${s}.insights_entities_lower_gin_idx`);
 			await admin.query(`DELETE FROM ${s}.schema_migrations WHERE version >= 2`);
-			expect(await race()).toEqual([3, 3, 3]);
+			expect(await race()).toEqual([4, 4, 4]);
 		} finally {
 			await admin.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => {});
 			await admin.end();

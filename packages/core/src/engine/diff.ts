@@ -1,13 +1,8 @@
 import type { DiffMatch, DiffRelation, DiffSuggestion } from "../types.js";
-import {
-	DUPLICATE_MAX_LENGTH_RATIO,
-	DUPLICATE_TOKEN_SIMILARITY,
-} from "./constants.js";
-import { codePointLength } from "./normalize.js";
+import { codePointLength, normalizeContent } from "./normalize.js";
 import {
 	cosineSimilarity,
 	jaccardTokenSimilarity,
-	setsEqual,
 	symmetricTokenSimilarity,
 } from "./similarity.js";
 import { tokenize } from "./tokenize.js";
@@ -19,38 +14,20 @@ export interface DuplicateCandidate {
 	cosineSimilarity: number;
 }
 
-const NEGATION = new Set(["not", "no", "never"]);
-
-function negationMarks(text: string): string {
-	const marks: string[] = [];
-	for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
-		if (NEGATION.has(word)) {
-			marks.push(word);
-		}
-	}
-	return marks.sort().join(",");
+function wording(text: string): string {
+	return normalizeContent(text).replace(/[.,;!。，；！]+(?=\s|$)/gu, "");
 }
 
+/**
+ * Whether two texts say the same thing in the same words, apart from case,
+ * spacing, and sentence punctuation. Similar or reordered words are not enough:
+ * "Alice reports to Bob" and "Bob reports to Alice" are different facts.
+ */
 export function isSafeDuplicate(
 	newContent: string,
 	existingContent: string,
 ): boolean {
-	const newTokens = tokenize(newContent);
-	const existingTokens = tokenize(existingContent);
-	const tokenSim = symmetricTokenSimilarity(newTokens, existingTokens);
-	if (tokenSim <= DUPLICATE_TOKEN_SIMILARITY) {
-		return false;
-	}
-	if (
-		codePointLength(newContent) >
-		codePointLength(existingContent) * DUPLICATE_MAX_LENGTH_RATIO
-	) {
-		return false;
-	}
-	if (negationMarks(newContent) !== negationMarks(existingContent)) {
-		return false;
-	}
-	return setsEqual(newTokens, existingTokens);
+	return wording(newContent) === wording(existingContent);
 }
 
 export function scoreDuplicateCandidate(
@@ -85,6 +62,17 @@ export function classifySafeDuplicate(
 export interface DiffResult {
 	suggestion: DiffSuggestion;
 	matches: DiffMatch[];
+}
+
+/**
+ * Explicit English negation, read from the raw text because "not" and "no" are
+ * stopwords. Only tells a near-identical restatement from its negation.
+ */
+const NEGATION =
+	/(?<![\p{L}\p{N}\p{M}_])(?:not|no|never|cannot|without|none)(?![\p{L}\p{N}\p{M}_])|n['’]t(?![\p{L}\p{N}\p{M}_])/iu;
+
+function hasNegation(text: string): boolean {
+	return NEGATION.test(text);
 }
 
 /** Same phrase list as Go. Bare "not" is excluded so scientific text does not look like CONFLICT. */
@@ -128,14 +116,16 @@ export function classifySuggestion(
 		return "ADD";
 	}
 	const extension = isExtension(newText, existingText);
+	const restatement = hasNegation(newText) === hasNegation(existingText) ? "DUPLICATE" : "CONFLICT";
+	// Before the phrase scan, so a text never conflicts with a copy of itself.
+	if (tokenSim > 0.9 && !extension) {
+		return restatement;
+	}
 	if (similarity >= 0.7 && hasConflictPhrase(newText, existingText)) {
 		return "CONFLICT";
 	}
-	if (tokenSim > 0.9 && !extension) {
-		return "DUPLICATE";
-	}
 	if (similarity > 0.9 && !extension) {
-		return "DUPLICATE";
+		return restatement;
 	}
 	return "UPDATE";
 }

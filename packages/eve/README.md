@@ -380,8 +380,8 @@ fields. The tool runs these steps:
    under the same RLS context.
 3. Asks the gate for a decision.
 4. On acceptance, stores the fact with source `eve:<slot>`, the category and
-   importance the gate assigned (Mnemon defaults when it assigns none), and
-   near-duplicate detection.
+   importance the gate assigned (Mnemon defaults when it assigns none). A fact
+   with the same wording as a stored one is skipped.
 5. Forgets the related memories the gate says the fact supersedes (see
    [Superseding](#superseding)).
 
